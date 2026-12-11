@@ -1,0 +1,46 @@
+name: Crater 342 native ARM64 acceptance
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'codex/issue342-arm64-acceptance*'
+    paths:
+      - '.github/workflows/arm64-acceptance.yml'
+      - 'acceptance/verify_arm64.py'
+      - 'acceptance/round3-both-platforms.tar'
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install kind
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://github.com/kubernetes-sigs/kind/releases/download/v0.27.0
+          target="$RUNNER_TEMP/kind-tools"
+          mkdir -p "$target"
+          curl --fail --silent --show-error --location "$base/kind-linux-arm64" -o "$target/kind-linux-arm64"
+          (cd "$target" && echo '5e4507a41c69679562610b1be82ba4f80693a7826f4e9c6e39236169a3e4f9d0  kind-linux-arm64' | sha256sum --check)
+          chmod +x "$target/kind-linux-arm64"
+          mv "$target/kind-linux-arm64" "$target/kind"
+          echo "$target" >> "$GITHUB_PATH"
+      - name: Run kubelet and containerd acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'e7c243fc9a637415fa869d2a5214b2017693777ae2c6fc39ad071977bf7336fa  acceptance/round3-both-platforms.tar' | sha256sum --check
+          mkdir "$RUNNER_TEMP/layout"
+          tar -xf acceptance/round3-both-platforms.tar -C "$RUNNER_TEMP/layout"
+          python3 acceptance/verify_arm64.py "$RUNNER_TEMP/layout" --evidence "$RUNNER_TEMP/result.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-arm64-evidence
+          path: ${{ runner.temp }}/result.json
+          if-no-files-found: error
+          retention-days: 1
